@@ -19,7 +19,7 @@
           <v-list-item
             v-for="n in 10"
             :key="n"
-            :to="`/ic-case/${n}`"
+            :to="`/it-case/${n}`"
             link
           >
             <v-list-item-title>IT no {{ n < 10 ? `0${n}` : n }}</v-list-item-title>
