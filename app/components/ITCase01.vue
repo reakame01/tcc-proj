@@ -16,14 +16,22 @@
         class="elevation-1"
       >
         <template v-slot:item.action="{ item }">
-          <!-- Action column - reserved for future implementation -->
+          <v-btn 
+            color="info" 
+            variant="elevated" 
+            size="small"
+            prepend-icon="mdi-eye"
+            @click="openViewDialog(item)"
+          >
+            View
+          </v-btn>
         </template>
       </v-data-table>
     </v-card-text>
   </v-card>
 
   <!-- Dialog for adding new entry -->
-  <v-dialog v-model="dialog" max-width="600px" persistent>
+  <v-dialog v-model="dialog" max-width="600px" @click:outside="closeDialog">
     <v-card>
       <v-card-title class="text-h5 pa-4 bg-primary white--text">
         <v-icon class="mr-2">mdi-account-plus</v-icon>
@@ -124,6 +132,93 @@
       </v-card-actions>
     </v-card>
   </v-dialog>
+
+  <!-- Dialog for viewing entry -->
+  <v-dialog v-model="viewDialog" max-width="600px">
+    <v-card>
+      <v-card-title class="text-h5 pa-4 bg-info white--text">
+        <v-icon class="mr-2">mdi-eye</v-icon>
+        ดูข้อมูล
+      </v-card-title>
+      
+      <v-card-text class="pa-6">
+        <v-row>
+          <!-- ชื่อ -->
+          <v-col cols="12" md="6">
+            <v-text-field
+              :model-value="viewData.firstName"
+              label="ชื่อ"
+              variant="outlined"
+              prepend-inner-icon="mdi-account"
+              readonly
+            />
+          </v-col>
+          
+          <!-- นามสกุล -->
+          <v-col cols="12" md="6">
+            <v-text-field
+              :model-value="viewData.lastName"
+              label="นามสกุล"
+              variant="outlined"
+              prepend-inner-icon="mdi-account"
+              readonly
+            />
+          </v-col>
+        </v-row>
+        
+        <v-row>
+          <!-- วันเกิด -->
+          <v-col cols="12" md="6">
+            <v-text-field
+              :model-value="viewData.birthdate"
+              label="วันเกิด"
+              variant="outlined"
+              prepend-inner-icon="mdi-calendar"
+              readonly
+            />
+          </v-col>
+          
+          <!-- อายุ -->
+          <v-col cols="12" md="6">
+            <v-text-field
+              :model-value="viewData.age"
+              label="อายุ"
+              variant="outlined"
+              prepend-inner-icon="mdi-calendar-clock"
+              readonly
+              suffix="ปี"
+            />
+          </v-col>
+        </v-row>
+        
+        <!-- ที่อยู่ -->
+        <v-row>
+          <v-col cols="12">
+            <v-textarea
+              :model-value="viewData.address"
+              label="ที่อยู่"
+              variant="outlined"
+              prepend-inner-icon="mdi-home"
+              rows="3"
+              readonly
+            />
+          </v-col>
+        </v-row>
+      </v-card-text>
+      
+      <v-card-actions class="pa-4">
+        <v-spacer />
+        <v-btn
+          color="grey-darken-1"
+          variant="elevated"
+          @click="closeViewDialog"
+        >
+          <v-icon start>mdi-close</v-icon>
+          ปิด
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
 
 <script setup>
@@ -132,6 +227,16 @@ import { ref, computed } from 'vue'
 // Dialog state
 const dialog = ref(false)
 const valid = ref(false)
+const viewDialog = ref(false)
+
+// View dialog data
+const viewData = ref({
+  firstName: '',
+  lastName: '',
+  birthdate: '',
+  address: '',
+  age: ''
+})
 
 // Form data
 const formData = ref({
@@ -167,7 +272,7 @@ const headers = [
   { title: 'Action', key: 'action', sortable: false }
 ]
 
-// Table data
+// Table data // Mocking
 const desserts = ref([
   {
     id: 1,
@@ -221,6 +326,30 @@ const closeDialog = () => {
     lastName: '',
     birthdate: '',
     address: ''
+  }
+}
+
+const openViewDialog = (item) => {
+  // Split name into first and last name
+  const nameParts = item.name.split(' ')
+  viewData.value = {
+    firstName: nameParts[0] || '',
+    lastName: nameParts.slice(1).join(' ') || '',
+    birthdate: item.birthdate,
+    address: item.address,
+    age: item.age.toString()
+  }
+  viewDialog.value = true
+}
+
+const closeViewDialog = () => {
+  viewDialog.value = false
+  viewData.value = {
+    firstName: '',
+    lastName: '',
+    birthdate: '',
+    address: '',
+    age: ''
   }
 }
 </script>

@@ -69,9 +69,6 @@ useSeoMeta({
             link
             class="hover:bg-blue-50"
           >
-           
-              
-  
             <v-list-item-title class="font-weight-medium"><v-icon color="primary">mdi-folder</v-icon> IT no {{ n < 10 ? `0${n}` : n }}</v-list-item-title>
           </v-list-item>
         </v-list>
