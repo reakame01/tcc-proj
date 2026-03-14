@@ -12,7 +12,7 @@
             v-model="productCode"
             label="Product Code"
             variant="outlined"
-            prepend-inner-icon="mdi-barcode"
+            prepend-inner-icon="mdi-tag-outline"
             placeholder="xxxxx-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx"
             :rules="[
               v => !!v || 'Please enter product code',
