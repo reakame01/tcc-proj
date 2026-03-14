@@ -10,7 +10,7 @@
       <v-menu open-on-hover offset-y>
         <template #activator="{ props }">
           <v-btn text v-bind="props">
-            IC Case
+            IT Case
             <v-icon class="ml-1">mdi-menu-down</v-icon>
           </v-btn>
         </template>
