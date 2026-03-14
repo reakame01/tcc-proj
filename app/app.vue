@@ -65,7 +65,7 @@ useSeoMeta({
           <v-list-item
             v-for="n in 10"
             :key="n"
-            :to="`/ic-case/${n}`"
+            :to="`/it-case/${n}`"
             link
             class="hover:bg-blue-50"
           >
