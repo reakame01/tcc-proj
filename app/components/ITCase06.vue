@@ -1,7 +1,7 @@
 <template>
   <v-card class="pa-6" elevation="3">
     <v-card-title class="text-h4 mb-4">
-      Product Code Management System
+      IT Case 06 - Product Code Management System (Barcode Generator)
     </v-card-title>
     
     <v-card-text>
@@ -48,16 +48,10 @@
           <span class="font-weight-mono">{{ item.productCode }}</span>
         </template>
         
-        <template v-slot:item.view="{ item }">
-          <v-btn
-            color="info"
-            variant="outlined"
-            size="small"
-            @click="showQRCode(item)"
-          >
-            <v-icon start>mdi-qrcode</v-icon>
-            QR
-          </v-btn>
+        <template v-slot:item.barcode="{ item }">
+          <div class="barcode-display">
+            <img  :src="generateBarcode(item.productCode)" alt="Barcode" class="barcode-image" />
+          </div>
         </template>
         
         <template v-slot:item.actions="{ item }">
@@ -74,43 +68,6 @@
       </v-data-table>
     </v-card-text>
   </v-card>
-
-  <!-- QR Code Dialog -->
-  <v-dialog v-model="qrDialog" max-width="400px">
-    <v-card>
-      <v-card-title class="text-h5 pa-4 bg-info white--text">
-        <v-icon class="mr-2">mdi-qrcode</v-icon>
-        QR Code
-      </v-card-title>
-      
-      <v-card-text class="pa-6 text-center">
-        <div class="qr-code-container">
-          <!-- Mock QR Code -->
-          <div class="mock-qr-code">
-            <div class="qr-pattern">
-              <div v-for="i in 25" :key="i" class="qr-block" :class="getQRBlockClass(i)"></div>
-            </div>
-          </div>
-          <br>
-          <p class="text-body-2 text-grey-darken-1">
-            Product Code: {{ selectedProductCode }}
-          </p>
-        </div>
-      </v-card-text>
-      
-      <v-card-actions class="pa-4">
-        <v-spacer />
-        <v-btn
-          color="info"
-          variant="elevated"
-          @click="closeQRDialog"
-        >
-          <v-icon start>mdi-close</v-icon>
-          Close
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
 
   <!-- Delete Confirmation Dialog -->
   <v-dialog v-model="deleteDialog" max-width="400px">
@@ -156,12 +113,12 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import JsBarcode from 'jsbarcode'
 
 // State
 const productCode = ref('')
 const products = ref([])
-const qrDialog = ref(false)
 const deleteDialog = ref(false)
 const selectedProductCode = ref('')
 const selectedProductId = ref(null)
@@ -170,7 +127,7 @@ const selectedProductId = ref(null)
 const headers = [
   { title: 'ID', key: 'id', sortable: true },
   { title: 'Product Code', key: 'productCode', sortable: false },
-  { title: 'View', key: 'view', sortable: false },
+  { title: 'Barcode', key: 'barcode', sortable: false },
   { title: 'Delete', key: 'actions', sortable: false }
 ]
 
@@ -245,6 +202,50 @@ const getQRBlockClass = (index) => {
   const patterns = ['black', 'white']
   return patterns[index % 3 === 0 ? 0 : 1]
 }
+
+const formatDisplayProductCode = (productCode) => {
+  if (!productCode) return ''
+  // แบ่งเป็นกลุ่มละ 5 ส่วน แล้วคั่นด้วยช่องว่าง
+  const formatted = productCode.replace(/(.{5})(?=.*)/, '$1-$2')
+  return formatted
+}
+
+const generateBarcode = (text) => {
+  try {
+    // Create canvas element
+    const canvas = document.createElement('canvas')
+    
+    // Generate barcode using jsbarcode
+    JsBarcode(canvas, text, {
+      format: 'CODE39',
+      width: 1,
+      height: 60,
+      displayValue: true,
+      fontSize: 12,
+      margin: 10
+    })
+    
+    return canvas.toDataURL('image/png')
+  } catch (err) {
+    console.error('Error generating barcode:', err)
+    return null
+  }
+}
+
+const getBarcodeLineClass = (index) => {
+  // Mock barcode pattern - random thick/thin lines
+  const patterns = ['thick', 'thin']
+  return patterns[index % 4 === 0 ? 0 : 1]
+}
+
+onMounted(() => {
+  // Generate barcode for each product
+  products.value.forEach((product) => {
+    const barcode = generateBarcode(product.productCode)
+    // Do something with the generated barcode
+    console.log('Generated barcode for product:', product.productCode, barcode)
+  })
+})
 </script>
 
 <style scoped>
@@ -284,6 +285,24 @@ const getQRBlockClass = (index) => {
 
 .qr-block.white {
   background-color: #fff;
+}
+
+.barcode-display {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  background: white;
+  padding: 4px;
+}
+
+.barcode-text {
+  text-align: center;
+  font-family: 'Courier New', monospace;
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  margin-top: 8px;
 }
 
 .v-text-field {
