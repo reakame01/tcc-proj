@@ -3,6 +3,9 @@
     <v-card-title class="text-h4 mb-4 d-flex align-center">
       IT Case 01 - Data Table
       <v-spacer />
+      <v-btn class="mr-2" color="secondary" prepend-icon="mdi-refresh" @click="fetchData">
+        Refresh
+      </v-btn>
       <v-btn color="primary" prepend-icon="mdi-plus" @click="dialog = true">
         Add
       </v-btn>
@@ -13,6 +16,8 @@
         :headers="headers"
         :items="desserts"
         item-value="name"
+        :loading="loading"
+        loading-text="กำลังโหลดข้อมูล..."
         class="elevation-1"
       >
         <template v-slot:item.action="{ item }">
@@ -222,7 +227,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 
 // Dialog state
 const dialog = ref(false)
@@ -272,51 +277,106 @@ const headers = [
   { title: 'Action', key: 'action', sortable: false }
 ]
 
-// Table data // Mocking
-const desserts = ref([
-  {
-    id: 1,
-    name: 'สมชาย ใจดี',
-    address: '123 ถนนสุขุมวิท กรุงเทพมหานคร',
-    birthdate: '15/01/1990',
-    age: 34
-  },
-  {
-    id: 2,
-    name: 'สมศรี รักดี',
-    address: '456 ถนนพระราม 4 กรุงเทพมหานคร',
-    birthdate: '20/03/1985',
-    age: 39
-  },
-  {
-    id: 3,
-    name: 'วิชัย มั่นคง',
-    address: '789 ถนนลาดพร้าว กรุงเทพมหานคร',
-    birthdate: '10/12/1995',
-    age: 28
+// Table data from API
+const desserts = ref([])
+const loading = ref(false)
+
+// API Configuration
+const API_URL = import.meta.env.VITE_API_BASE_URL
+
+// Fetch data from API
+const fetchData = async () => {
+  try {
+    loading.value = true
+    const response = await fetch(`${API_URL}/itcase01`)
+    
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`)
+    }
+    
+    const result = await response.json()
+    console.log('API Response:', result)
+    
+    // Transform API data to table format
+    desserts.value = result.data.map(person => ({
+      id: person.person_id,
+      name: `${person.first_name} ${person.last_name}`,
+      address: person.addresses,
+      birthdate: formatDate(person.birth_date),
+      age: person.age
+    }))
+    
+    console.log('Transformed data:', desserts.value)
+  } catch (error) {
+    console.error('Error fetching data:', error)
+    // Fallback to empty array or mock data if needed
+    desserts.value = []
+  } finally {
+    loading.value = false
   }
-])
+}
+
+// Format date from YYYY-MM-DD to DD/MM/YYYY
+const formatDate = (dateString) => {
+  if (!dateString) return ''
+  const date = new Date(dateString)
+  return `${date.getDate().toString().padStart(2, '0')}/${(date.getMonth() + 1).toString().padStart(2, '0')}/${date.getFullYear()}`
+}
+
+// Fetch data on component mount
+onMounted(() => {
+  fetchData()
+})
 
 // Methods
-const saveData = () => {
+const saveData = async () => {
   if (!valid.value) return
   
-  const newId = Math.max(...desserts.value.map(item => item.id)) + 1
-  const fullName = `${formData.value.firstName} ${formData.value.lastName}`
-  
-  // Format birthdate to DD/MM/YYYY
-  const birthDate = new Date(formData.value.birthdate)
-  const formattedDate = `${birthDate.getDate().toString().padStart(2, '0')}/${(birthDate.getMonth() + 1).toString().padStart(2, '0')}/${birthDate.getFullYear()}`
-  
-  desserts.value.push({
-    id: newId,
-    name: fullName,
-    address: formData.value.address,
-    birthdate: formattedDate,
-    age: parseInt(calculatedAge.value)
-  })
-  
-  closeDialog()
+  try {
+    loading.value = true
+    
+    // Prepare data for API
+    const apiData = {
+      first_name: formData.value.firstName,
+      last_name: formData.value.lastName,
+      birth_date: new Date(formData.value.birthdate).toISOString(),
+      age: parseInt(calculatedAge.value),
+      addresses: formData.value.address
+    }
+    
+    console.log('Sending data to API:', apiData)
+    
+    // POST to API
+    const response = await fetch(`${API_URL}/itcase01`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(apiData)
+    })
+    
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`)
+    }
+    
+    const result = await response.json()
+    console.log('API Response:', result)
+    
+    // Refresh data to get the updated list
+    await fetchData()
+    
+    closeDialog()
+    
+    // Show success message (optional)
+    console.log('Data saved successfully!')
+    
+  } catch (error) {
+    console.error('Error saving data:', error)
+    // Optional: Show error message to user
+    alert('เกิดข้อผิดพลาดในการบันทึกข้อมูล กรุณาลองใหม่')
+  } finally {
+    loading.value = false
+  }
 }
 
 const closeDialog = () => {
