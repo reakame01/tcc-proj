@@ -20,7 +20,9 @@ const formattedId = id < 10 ? `0${id}` : String(id)
 // Dynamic component imports
 const components = {
   ITCase01: await import('~/components/ITCase01.vue').then(m => m.default),
-  ITCase02: await import('~/components/ITCase02.vue').then(m => m.default)
+  ITCase02: await import('~/components/ITCase02.vue').then(m => m.default),
+  ITCase03: await import('~/components/ITCase03.vue').then(m => m.default),
+  ITCase04: await import('~/components/ITCase04.vue').then(m => m.default)
 } as const
 
 const currentComponent = computed(() => {

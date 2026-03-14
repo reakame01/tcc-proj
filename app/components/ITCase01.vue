@@ -1,7 +1,7 @@
 <template>
   <v-card class="pa-6" elevation="3">
     <v-card-title class="text-h4 mb-4 d-flex align-center">
-      IT Case 01
+      IT Case 01 - Data Table
       <v-spacer />
       <v-btn color="primary" prepend-icon="mdi-plus" @click="dialog = true">
         Add
