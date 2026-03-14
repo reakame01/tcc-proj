@@ -52,13 +52,15 @@
                 </v-list-item-title> 
                 <v-list-item-subtitle class="mt-1">
                   <div class="answer-options">
-                    <v-radio-group>
+                    <v-radio-group 
+                      :model-value="userAnswers[question.id]"
+                      @update:model-value="(value) => selectAnswer(question.id, value)"
+                    >
                       <v-radio
                         v-for="(answer, index) in question.answers"
                         :key="index"
                         :label="`${String.fromCharCode(65 + index)}. ${answer}`"
                         :value="index"
-                        
                         class="answer-radio"
                       ></v-radio>
                     </v-radio-group>
@@ -139,6 +141,22 @@
             class="mb-3"
             required
           />
+          
+          <v-select
+            v-model="newQuestion.correctAnswer"
+            label="คำตอบที่ถูกต้อง"
+            :items="[
+              { title: 'คำตอบ 1', value: 0 },
+              { title: 'คำตอบ 2', value: 1 },
+              { title: 'คำตอบ 3', value: 2 },
+              { title: 'คำตอบ 4', value: 3 }
+            ]"
+            item-title="title"
+            item-value="value"
+            variant="outlined"
+            class="mb-3"
+            required
+          />
         </v-form>
       </v-card-text>
       
@@ -215,11 +233,13 @@ const deleteDialog = ref(false)
 const selectedQuestion = ref(null)
 const formValid = ref(false)
 const questionForm = ref(null)
+const userAnswers = ref({}) // Store user's selected answers
 
 // New question template
 const newQuestion = ref({
   question: '',
-  answers: ['', '', '', '']
+  answers: ['', '', '', ''],
+  correctAnswer: 0 // Default to first answer
 })
 
 // Methods
@@ -236,11 +256,17 @@ const closeAddDialog = () => {
 const resetNewQuestion = () => {
   newQuestion.value = {
     question: '',
-    answers: ['', '', '', '']
+    answers: ['', '', '', ''],
+    correctAnswer: 0
   }
   if (questionForm.value) {
     questionForm.value.reset()
   }
+}
+
+const selectAnswer = (questionId, answerIndex) => {
+  userAnswers.value[questionId] = answerIndex
+  console.log(`Question ${questionId}: Selected answer ${String.fromCharCode(65 + answerIndex)}`)
 }
 
 const saveQuestion = () => {

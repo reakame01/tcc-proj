@@ -26,7 +26,9 @@ const components = {
   ITCase05: await import('~/components/ITCase05.vue').then(m => m.default),
   ITCase06: await import('~/components/ITCase06.vue').then(m => m.default),
   ITCase07: await import('~/components/ITCase07.vue').then(m => m.default),
-  ITCase08: await import('~/components/ITCase08.vue').then(m => m.default)
+  ITCase08: await import('~/components/ITCase08.vue').then(m => m.default),
+  ITCase09: await import('~/components/ITCase09.vue').then(m => m.default),
+  ITCase10: await import('~/components/ITCase10.vue').then(m => m.default)
 } as const
 
 const currentComponent = computed(() => {
