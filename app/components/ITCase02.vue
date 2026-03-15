@@ -176,12 +176,55 @@ const registerData = ref({
 })
 
 // Methods
-const login = () => {
+const login = async () => {
   if (!loginValid.value) return
   
-  // TODO: Implement login logic
-  console.log('Login with:', loginData.value)
-  alert('Login functionality not implemented yet')
+  try {
+    const response = await fetch(`${API_URL}/itcase02/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        username: loginData.value.username,
+        password: loginData.value.password
+      })
+    })
+    
+    if (!response.ok) {
+      const errorData = await response.json()
+      throw new Error(errorData.message || 'Login failed')
+    }
+    
+    const result = await response.json()
+    console.log('Login successful:', result)
+    
+    // Store JWT token and user info
+    if (result.data && result.data.token) {
+      localStorage.setItem('token', result.data.token)
+      localStorage.setItem('user', JSON.stringify(result.data))
+      
+      // Show success message using SweetAlert2
+      Swal.fire({
+        icon: 'success',
+        title: 'เข้าสู่ระบบสำเร็จ!',
+        text: 'Welcome User : ' + result.data.username,
+        confirmButtonColor: '#4CAF50',
+        confirmButtonText: 'ตกลง',
+        timerProgressBar: true
+      })
+    }
+    
+  } catch (error) {
+    console.error('Login error:', error)
+    Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: error.message || 'Login failed',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
+  }
 }
 
 const openRegisterDialog = () => {
