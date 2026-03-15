@@ -117,6 +117,8 @@
               item-title="title"
               item-value="value"
               :rules="[v => !!v || 'กรุณาเลือก Profession']"
+              :loading="loading"
+              :disabled="loading"
               required
             />
           </v-col>
@@ -151,17 +153,6 @@
         <v-row class="mt-4">
           <v-col cols="12" class="d-flex justify-center ga-3">
             <v-btn
-              color="success"
-              variant="elevated"
-              size="large"
-              @click="saveData"
-              :disabled="!valid"
-            >
-              <v-icon start>mdi-content-save</v-icon>
-              Save
-            </v-btn>
-            
-            <v-btn
               color="grey-darken-1"
               variant="elevated"
               size="large"
@@ -169,6 +160,17 @@
             >
               <v-icon start>mdi-eraser</v-icon>
               Clear
+            </v-btn>
+            <v-btn
+              color="success"
+              variant="elevated"
+              size="large"
+              @click="saveData"
+              :disabled="!valid || registerLoading"
+              :loading="registerLoading"
+            >
+              <v-icon start>mdi-content-save</v-icon>
+              Save
             </v-btn>
           </v-col>
         </v-row>
@@ -206,13 +208,24 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
+import Swal from 'sweetalert2'
 
 // Form state
 const form = ref(null)
 const valid = ref(false)
 const successDialog = ref(false)
 const showDatePicker = ref(false)
+
+// API Configuration
+const API_URL = import.meta.env.VITE_API_BASE_URL
+
+// Loading state
+const loading = ref(false)
+const registerLoading = ref(false)
+
+// Profile base64 state
+const profileBase64 = ref('')
 
 // Computed property for formatted birth day
 const formattedBirthDay = ref('')
@@ -229,28 +242,126 @@ const formData = ref({
   profile: null
 })
 
-// Mock occupation data
-const occupations = [
-  { title: 'นักเรียน', value: 'student' },
-  { title: 'พนักงานบริษัท', value: 'employee' },
-  { title: 'พนักงานรัฐบาล', value: 'government' },
-  { title: 'ครู', value: 'teacher' },
-  { title: 'แพทย์', value: 'doctor' },
-  { title: 'วิศวกร', value: 'engineer' },
-  { title: 'นักธุรกิจ', value: 'business' },
-  { title: 'อื่นๆ', value: 'other' }
-]
+// Occupation data from API
+const occupations = ref([])
+
+// Fetch occupations from API
+const fetchOccupations = async () => {
+  loading.value = true
+  try {
+    const response = await fetch(`${API_URL}/itcase04/occupations`)
+    
+    if (!response.ok) {
+      throw new Error('Failed to fetch occupations')
+    }
+    
+    const result = await response.json()
+    console.log('Occupations Response:', result)
+    
+    if (result.data && Array.isArray(result.data)) {
+      occupations.value = result.data.map(occ => ({
+        title: occ.name,
+        value: occ.id.toString()
+      }))
+    }
+    
+  } catch (error) {
+    console.error('Fetch occupations error:', error)
+    // Fallback to mock data if API fails
+    occupations.value = []
+  } finally {
+    loading.value = false
+  }
+}
+
+// Fetch occupations on component mount
+onMounted(() => {
+  fetchOccupations()
+})
 
 // Methods
-const saveData = () => {
+const onFileChange = (file) => {
+  if (file) {
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      profileBase64.value = e.target.result
+    }
+    reader.readAsDataURL(file)
+  }
+}
+
+const saveData = async () => {
   if (!valid.value) return
   
-  // Log form data
-  console.log('Form Data:', formData.value)
+  // Convert profile to base64 if file is selected
+  if (formData.value.profile && formData.value.profile instanceof File) {
+    onFileChange(formData.value.profile)
+  }
   
-  // Show success dialog
-  successDialog.value = true
-  clearForm()
+  // Wait a bit for base64 conversion
+  await new Promise(resolve => setTimeout(resolve, 100))
+  
+  registerLoading.value = true
+  
+  try {
+    // Prepare registration data
+    const registrationData = {
+      first_name: formData.value.firstName,
+      last_name: formData.value.lastName,
+      email: formData.value.email,
+      phone: formData.value.phone,
+      profile: profileBase64.value || '',
+      birth_date: formData.value.birthDay || '',
+      occupation: formData.value.profession || '',
+      sex: formData.value.sex === 'male' ? 'Male' : 'Female'
+    }
+    
+    console.log('Registration Data:', registrationData)
+    
+    // Send API request
+    const response = await fetch(`${API_URL}/itcase04/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(registrationData)
+    })
+    
+    if (!response.ok) {
+      throw new Error('Failed to register')
+    }
+    
+    const result = await response.json()
+    console.log('Registration Response:', result)
+    
+    // Show success message with SweetAlert2
+    await Swal.fire({
+      icon: 'success',
+      title: 'ลงทะเบียนสำเร็จ!',
+      text: 'ข้อมูลของคุณได้ถูกบันทึกเรียบร้อยแล้ว',
+      confirmButtonColor: '#4CAF50',
+      confirmButtonText: 'ตกลง',
+      timer: 3000,
+      timerProgressBar: true
+    })
+    
+    clearForm()
+    
+  } catch (error) {
+    console.error('Registration error:', error)
+    
+    // Show error message with SweetAlert2
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: error.message || 'ไม่สามารถลงทะเบียนได้ กรุณาลองใหม่',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
+    
+  } finally {
+    registerLoading.value = false
+  }
 }
 
 const clearForm = () => {
@@ -268,6 +379,7 @@ const clearForm = () => {
     profile: null
   }
   formattedBirthDay.value = ''
+  profileBase64.value = ''
 }
 
 const onDateSelected = (date) => {
