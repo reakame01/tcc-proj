@@ -34,6 +34,8 @@
         :items="items"
         item-value="id"
         show-select
+        :loading="loading"
+        loading-text="กำลังโหลดข้อมูล..."
         class="elevation-1"
       >
         <template v-slot:item.status="{ item }">
@@ -146,7 +148,11 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
+import Swal from 'sweetalert2'
+
+// API Configuration
+const API_URL = import.meta.env.VITE_API_BASE_URL
 
 // Selected items
 const selectedItems = ref([])
@@ -157,46 +163,48 @@ const rejectDialog = ref(false)
 const approveReason = ref('')
 const rejectReason = ref('')
 
+// Loading state
+const loading = ref(false)
+
 // Table headers
 const headers = [
-  { title: 'รายการ', key: 'item', sortable: true },
+  { title: 'รายการ', key: 'title', sortable: true },
   { title: 'เหตุผล', key: 'reason', sortable: false },
   { title: 'สถานะ', key: 'status', sortable: true, align: 'center' }
 ]
 
 // Table data
-const items = ref([
-  {
-    id: 1,
-    item: 'คำขออนุมัติงบประมาณโครงการ A',
-    reason: 'ต้องการงบประมาณสำหรับจัดซื้ออุปกรณ์คอมพิวเตอร์',
-    status: 'pending'
-  },
-  {
-    id: 2,
-    item: 'คำขออนุมัติการลาพักผ่อน',
-    reason: 'ต้องการลาพักผ่อนไปพักผ่อนที่จังหวัดภูเก็ต',
-    status: 'approved'
-  },
-  {
-    id: 3,
-    item: 'คำขออนุมัติทำงานล่วงเวลา',
-    reason: 'ต้องการทำงานล่วงเวลาเพื่อเร่งดำเนินโครงการ',
-    status: 'rejected'
-  },
-  {
-    id: 4,
-    item: 'คำขออนุมัติเปลี่ยนแปลนการทำงาน',
-    reason: 'ต้องการเปลี่ยนแปลนเพื่อดูแลครอบครัว',
-    status: 'pending'
-  },
-  {
-    id: 5,
-    item: 'คำขออนุมัติใช้รถยนต์',
-    reason: 'ต้องการใช้รถยนต์ไปประชุมที่สำนักงานใหญ่',
-    status: 'pending'
+const items = ref([])
+
+// Fetch data from API
+const fetchData = async () => {
+  loading.value = true
+  try {
+    const response = await fetch(`${API_URL}/itcase03`)
+    
+    if (!response.ok) {
+      throw new Error('Failed to fetch data')
+    }
+    
+    const result = await response.json()
+    console.log('API Response:', result)
+    
+    if (result.data && Array.isArray(result.data)) {
+      items.value = result.data
+    }
+    
+  } catch (error) {
+    console.error('Fetch error:', error)
+    items.value = []
+  } finally {
+    loading.value = false
   }
-])
+}
+
+// Fetch data on component mount
+onMounted(() => {
+  fetchData()
+})
 
 // Methods
 const getStatusColor = (status) => {
@@ -235,27 +243,101 @@ const closeApproveDialog = () => {
   approveReason.value = ''
 }
 
-const confirmApprove = () => {
+const confirmApprove = async () => {
   const itemCount = selectedItems.value.length
   
+  // Store reason before closing dialog
+  const reasonToUse = approveReason.value
+  
+  // Close dialog first
+  closeApproveDialog()
+  
   // Show confirmation dialog
-  if (confirm(`คุณต้องการอนุมัติรายการที่เลือก (${itemCount} รายการ) ใช่หรือไม่?`)) {
-    // Update status of selected items to approved
-    selectedItems.value.forEach(item => {
-      const index = items.value.findIndex(i => i.id === item)
-      if (index !== -1) {
-        items.value[index].status = 'approved'
-        if (approveReason.value) {
-          items.value[index].reason += `\n\nเหตุผลการอนุมัติ: ${approveReason.value}`
-        }
+  const result = await Swal.fire({
+    title: 'ยืนยันการอนุมัติ',
+    text: `คุณต้องการอนุมัติรายการที่เลือก (${itemCount} รายการ) ใช่หรือไม่?`,
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonColor: '#4CAF50',
+    cancelButtonColor: '#9E9E9E',
+    confirmButtonText: 'อนุมัติ',
+    cancelButtonText: 'ยกเลิก',
+    backdrop: true,
+    allowOutsideClick: false,
+    zIndex: 99999
+  })
+  
+  if (result.isConfirmed) {
+    try {
+      // Prepare approve data
+      const approveData = {
+        action: "approve",
+        itemIds: selectedItems.value.map(item => {
+          // Handle both cases: item could be an object or just an ID
+          return typeof item === 'object' ? item.id : item
+        }),
+        reason: reasonToUse
       }
-    })
-    
-    closeApproveDialog()
-    selectedItems.value = []
-    
-    // Show success message
-    alert(`อนุมัติ ${itemCount} รายการเรียบร้อยแล้ว`)
+      
+      console.log('Approve Data:', approveData)
+      
+      // Send API request
+      const response = await fetch(`${API_URL}/itcase03`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(approveData)
+      })
+      
+      if (!response.ok) {
+        throw new Error('Failed to approve items')
+      }
+      
+      const result = await response.json()
+      console.log('Approve Response:', result)
+      
+      // Update status of selected items to approved
+      selectedItems.value.forEach(item => {
+        const itemId = typeof item === 'object' ? item.id : item
+        const index = items.value.findIndex(i => i.id === itemId)
+        if (index !== -1) {
+          items.value[index].status = 'approved'
+          if (reasonToUse) {
+            items.value[index].reason += `\n\nเหตุผลการอนุมัติ: ${reasonToUse}`
+          }
+        }
+      })
+      
+      selectedItems.value = []
+      
+      // Show success message
+      Swal.fire({
+        icon: 'success',
+        title: 'อนุมัติสำเร็จ!',
+        text: `อนุมัติ ${itemCount} รายการเรียบร้อยแล้ว`,
+        confirmButtonColor: '#4CAF50',
+        confirmButtonText: 'ตกลง',
+        timer: 2000,
+        timerProgressBar: true,
+        backdrop: true,
+        allowOutsideClick: false,
+        zIndex: 99999
+      })
+      
+    } catch (error) {
+      console.error('Approve error:', error)
+      Swal.fire({
+        icon: 'error',
+        title: 'เกิดข้อผิดพลาด!',
+        text: error.message || 'Failed to approve items',
+        confirmButtonColor: '#F44336',
+        confirmButtonText: 'ตกลง',
+        backdrop: true,
+        allowOutsideClick: false,
+        zIndex: 99999
+      })
+    }
   }
 }
 
@@ -269,27 +351,52 @@ const closeRejectDialog = () => {
   rejectReason.value = ''
 }
 
-const confirmReject = () => {
+const confirmReject = async () => {
   if (!rejectReason.value) return
   
   const itemCount = selectedItems.value.length
   
+  // Store reason before closing dialog
+  const reasonToUse = rejectReason.value
+  
+  // Close dialog first
+  closeRejectDialog()
+  
   // Show confirmation dialog
-  if (confirm(`คุณต้องการไม่อนุมัติรายการที่เลือก (${itemCount} รายการ) ใช่หรือไม่?`)) {
+  const result = await Swal.fire({
+    title: 'ยืนยันการไม่อนุมัติ',
+    text: `คุณต้องการไม่อนุมัติรายการที่เลือก (${itemCount} รายการ) ใช่หรือไม่?`,
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonColor: '#F44336',
+    cancelButtonColor: '#9E9E9E',
+    confirmButtonText: 'ไม่อนุมัติ',
+    cancelButtonText: 'ยกเลิก'
+  })
+  
+  if (result.isConfirmed) {
     // Update status of selected items to rejected
     selectedItems.value.forEach(item => {
-      const index = items.value.findIndex(i => i.id === item)
+      const itemId = typeof item === 'object' ? item.id : item
+      const index = items.value.findIndex(i => i.id === itemId)
       if (index !== -1) {
         items.value[index].status = 'rejected'
-        items.value[index].reason += `\n\nเหตุผลการไม่อนุมัติ: ${rejectReason.value}`
+        items.value[index].reason += `\n\nเหตุผลการไม่อนุมัติ: ${reasonToUse}`
       }
     })
     
-    closeRejectDialog()
     selectedItems.value = []
     
     // Show success message
-    alert(`ไม่อนุมัติ ${itemCount} รายการเรียบร้อยแล้ว`)
+    Swal.fire({
+      icon: 'error',
+      title: 'ไม่อนุมัติสำเร็จ!',
+      text: `ไม่อนุมัติ ${itemCount} รายการเรียบร้อยแล้ว`,
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง',
+      timer: 2000,
+      timerProgressBar: true
+    })
   }
 }
 </script>
