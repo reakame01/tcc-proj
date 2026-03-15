@@ -151,6 +151,10 @@
 
 <script setup>
 import { ref } from 'vue'
+import Swal from 'sweetalert2'
+
+// API Configuration
+const API_URL = import.meta.env.VITE_API_BASE_URL
 
 // Login form state
 const loginValid = ref(false)
@@ -193,13 +197,52 @@ const closeRegisterDialog = () => {
   }
 }
 
-const register = () => {
+const register = async () => {
   if (!registerValid.value) return
   
-  // TODO: Implement registration logic
-  console.log('Register with:', registerData.value)
-  alert('Registration functionality not implemented yet')
-  
-  closeRegisterDialog()
+  try {
+    const response = await fetch(`${API_URL}/itcase02/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        username: registerData.value.username,
+        password: registerData.value.password
+      })
+    })
+    
+    if (!response.ok) {
+      const errorData = await response.json()
+      throw new Error(errorData.message || 'Registration failed')
+    }
+    
+    const result = await response.json()
+    console.log('Registration successful:', result)
+    
+    // Show success message using SweetAlert2
+    Swal.fire({
+      icon: 'success',
+      title: 'สมัครสมาชิกสำเร็จ!',
+      text: 'ยินดีต้อนรับคุณ ' + registerData.value.username + ' ครับ',
+      confirmButtonColor: '#4CAF50',
+      confirmButtonText: 'ตกลง',
+      timer: 2000,
+      timerProgressBar: true
+    })
+    
+    // Close dialog and reset form
+    closeRegisterDialog()
+    
+  } catch (error) {
+    console.error('Registration error:', error)
+    Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: error.message || 'Registration failed',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
+  }
 }
 </script>
