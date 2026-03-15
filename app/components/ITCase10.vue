@@ -18,8 +18,14 @@
         </v-col>
       </v-row>
 
+      <!-- Loading State -->
+      <div v-if="loading" class="loading-container">
+        <v-progress-circular indeterminate color="primary" size="64"></v-progress-circular>
+        <p class="mt-4 text-center">กำลังโหลดข้อสอบ...</p>
+      </div>
+
       <!-- Examination Questions -->
-      <div class="exam-container">
+      <div v-else-if="examQuestions.length > 0" class="exam-container">
         <v-card 
           v-for="(question, index) in examQuestions" 
           :key="question.id"
@@ -73,6 +79,15 @@
         </v-card>
       </div>
 
+      <!-- Empty State -->
+      <div v-else class="empty-state">
+        <v-icon size="64" color="grey-lighten-1" class="mb-4">
+          mdi-help-circle-outline
+        </v-icon>
+        <h3 class="text-h6 mb-2">ไม่มีข้อสอบ</h3>
+        <p class="text-grey-darken-1">ไม่มีข้อสอบให้ทำในขณะนี้</p>
+      </div>
+
       <!-- Submit Section -->
       <v-row class="mt-6">
         <v-col cols="12" class="text-center">
@@ -109,75 +124,54 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import Swal from 'sweetalert2'
+
+// API Configuration
+const API_URL = import.meta.env.VITE_API_BASE_URL
 
 // State
 const studentName = ref('')
 const examSubmitted = ref(false)
+const loading = ref(false)
+const examQuestions = ref([])
 
-// Mock Exam Questions
-const examQuestions = ref([
-  {
-    id: 1,
-    question: 'Vue.js คืออะไร?',
-    choices: [
-      'JavaScript Framework',
-      'CSS Library', 
-      'HTML Tag',
-      'Database System'
-    ],
-    correctAnswer: 0,
-    selectedAnswer: null
-  },
-  {
-    id: 2,
-    question: 'ข้อใดคือคำสั่งในการสร้าง component ใน Vue?',
-    choices: [
-      'createComponent()',
-      'Vue.component()',
-      'makeComponent()',
-      'newComponent()'
-    ],
-    correctAnswer: 1,
-    selectedAnswer: null
-  },
-  {
-    id: 3,
-    question: 'Props ใน Vue ใช้สำหรับอะไร?',
-    choices: [
-      'จัดการ state ภายใน component',
-      'ส่งข้อมูลจาก parent ไป child',
-      'เรียก API',
-      'จัดการ routing'
-    ],
-    correctAnswer: 1,
-    selectedAnswer: null
-  },
-  {
-    id: 4,
-    question: 'ข้อใดคือ lifecycle hook ของ Vue?',
-    choices: [
-      'onLoad()',
-      'onStart()',
-      'mounted()',
-      'onReady()'
-    ],
-    correctAnswer: 2,
-    selectedAnswer: null
-  },
-  {
-    id: 5,
-    question: 'Vuetify คืออะไร?',
-    choices: [
-      'Database System',
-      'Testing Framework',
-      'UI Component Library',
-      'Build Tool'
-    ],
-    correctAnswer: 2,
-    selectedAnswer: null
+// API Methods
+const fetchExamQuestions = async () => {
+  loading.value = true
+  try {
+    const response = await fetch(`${API_URL}/itcase10`)
+    
+    if (!response.ok) {
+      throw new Error('Failed to fetch exam questions')
+    }
+    
+    const result = await response.json()
+    console.log('Exam Questions Response:', result)
+    
+    if (result.data && Array.isArray(result.data)) {
+      examQuestions.value = result.data.map(question => ({
+        id: question.id,
+        question: question.question,
+        choices: [question.choice_a, question.choice_b, question.choice_c, question.choice_d],
+        correctAnswer: question.answer.charCodeAt(0) - 65, // Convert 'A', 'B', 'C', 'D' to 0, 1, 2, 3
+        selectedAnswer: null
+      }))
+    }
+    
+  } catch (error) {
+    console.error('Fetch exam questions error:', error)
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: 'ไม่สามารถโหลดข้อมูลข้อสอบได้',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
+  } finally {
+    loading.value = false
   }
-])
+}
 
 // Computed
 const totalQuestions = computed(() => examQuestions.value.length)
@@ -192,18 +186,45 @@ const allQuestionsAnswered = computed(() => {
 // Methods
 const submitExam = () => {
   if (!studentName.value.trim()) {
-    alert('กรุณากรอกชื่อ-สกุล')
+    Swal.fire({
+      icon: 'warning',
+      title: 'กรุณากรอกชื่อ-สกุล',
+      text: 'กรุณากรอกชื่อ-สกุลก่อนส่งข้อสอบ',
+      confirmButtonColor: '#FF9800',
+      confirmButtonText: 'ตกลง'
+    })
     return
   }
   
   if (!allQuestionsAnswered.value) {
-    alert('กรุณาตอบคำถามให้ครบทุกข้อ')
+    Swal.fire({
+      icon: 'warning',
+      title: 'กรุณาตอบคำถามให้ครบทุกข้อ',
+      text: 'กรุณาตอบคำถามให้ครบทุกข้อก่อนส่งข้อสอบ',
+      confirmButtonColor: '#FF9800',
+      confirmButtonText: 'ตกลง'
+    })
     return
   }
   
   examSubmitted.value = true
   console.log('Exam submitted by:', studentName.value)
   console.log('Score:', score.value, '/', totalQuestions.value)
+  
+  // Show success message
+  Swal.fire({
+    icon: 'success',
+    title: 'ส่งข้อสอบสำเร็จ!',
+    html: `
+      <div style="text-align: left;">
+        <p><strong>ชื่อ-สกุล:</strong> ${studentName.value}</p>
+        <p><strong>คะแนน:</strong> ${score.value}/${totalQuestions.value}</p>
+        <p><strong>เปอร์เซ็นต์:</strong> ${((score.value / totalQuestions.value) * 100).toFixed(1)}%</p>
+      </div>
+    `,
+    confirmButtonColor: '#4CAF50',
+    confirmButtonText: 'ตกลง'
+  })
 }
 
 const retakeExam = () => {
@@ -217,6 +238,11 @@ const retakeExam = () => {
   
   console.log('Exam retaken by:', studentName.value)
 }
+
+// Initialize exam questions on component mount
+onMounted(() => {
+  fetchExamQuestions()
+})
 </script>
 
 <style scoped>
@@ -305,6 +331,26 @@ const retakeExam = () => {
 
 .exam-container {
   min-height: 400px;
+}
+
+/* Loading State */
+.loading-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  text-align: center;
+}
+
+/* Empty State */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  text-align: center;
 }
 
 /* Responsive */
