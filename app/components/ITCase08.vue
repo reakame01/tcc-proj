@@ -24,7 +24,7 @@
       <!-- Questions List -->
       <v-card class="mb-4" v-if="questions.length > 0">
         <v-card-title class="text-h6">
-          รายการข้อสอบ ({{ questions.length }} ข้อ)
+          รายการข้อสอบพร้อมเฉลย ({{ questions.length }} ข้อ)
         </v-card-title>
         <v-card-text>
           <v-list>
@@ -39,7 +39,7 @@
               
               <v-list-item-content>
                 <v-list-item-title class="font-weight-bold">
-                 {{question.id }}.{{ question.question }} <v-btn
+                 {{question.questionNumber || question.id }}.{{ question.question }} <v-btn
                   color="error"
                   style="margin-left: 10%;"
                   variant="outlined"
@@ -53,7 +53,7 @@
                 <v-list-item-subtitle class="mt-1">
                   <div class="answer-options">
                     <v-radio-group 
-                      :model-value="userAnswers[question.id]"
+                      :model-value="question.correctAnswer"
                       @update:model-value="(value) => selectAnswer(question.id, value)"
                     >
                       <v-radio
@@ -193,7 +193,7 @@
       
       <v-card-text class="pa-6">
         <p class="text-body-1">
-          คุณต้องการลบข้อสอบข้อที่ {{ selectedQuestion?.id }} หรือไม่?
+          คุณต้องการลบข้อสอบข้อที่ {{ selectedQuestion?.questionNumber || selectedQuestion?.id }} หรือไม่?
         </p>
         <p class="text-body-2 text-grey-darken-1 mt-2">
           หมายเลขข้อสอบจะถูกจัดเรียงใหม่โดยอัตโนมัติ
@@ -224,7 +224,11 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import Swal from 'sweetalert2'
+
+// API Configuration
+const API_URL = import.meta.env.VITE_API_BASE_URL
 
 // State
 const questions = ref([])
@@ -234,6 +238,7 @@ const selectedQuestion = ref(null)
 const formValid = ref(false)
 const questionForm = ref(null)
 const userAnswers = ref({}) // Store user's selected answers
+const loading = ref(false)
 
 // New question template
 const newQuestion = ref({
@@ -241,6 +246,44 @@ const newQuestion = ref({
   answers: ['', '', '', ''],
   correctAnswer: 0 // Default to first answer
 })
+
+// API Methods
+const fetchQuestions = async () => {
+  loading.value = true
+  try {
+    const response = await fetch(`${API_URL}/itcase08`)
+    
+    if (!response.ok) {
+      throw new Error('Failed to fetch questions')
+    }
+    
+    const result = await response.json()
+    console.log('Questions Response:', result)
+    
+    if (result.data && Array.isArray(result.data)) {
+      questions.value = result.data.map((question, index) => ({
+        id: question.id, // Keep original ID for API operations
+        questionNumber: index + 1, // Use array index + 1 for display
+        question: question.question,
+        answers: [question.choice_a, question.choice_b, question.choice_c, question.choice_d],
+        correctAnswer: question.answer.charCodeAt(0) - 65, // Convert 'A', 'B', 'C', 'D' to 0, 1, 2, 3
+        createdAt: new Date()
+      }))
+    }
+    
+  } catch (error) {
+    console.error('Fetch questions error:', error)
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: 'ไม่สามารถดึงข้อมูลข้อสอบได้',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
+  } finally {
+    loading.value = false
+  }
+}
 
 // Methods
 const showAddDialog = () => {
@@ -269,21 +312,65 @@ const selectAnswer = (questionId, answerIndex) => {
   console.log(`Question ${questionId}: Selected answer ${String.fromCharCode(65 + answerIndex)}`)
 }
 
-const saveQuestion = () => {
+const saveQuestion = async () => {
   if (!formValid.value) return
   
-  const questionId = questions.value.length + 1
-  const questionData = {
-    id: questionId,
-    question: newQuestion.value.question,
-    answers: [...newQuestion.value.answers],
-    createdAt: new Date()
+  try {
+    const response = await fetch(`${API_URL}/itcase08`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        Question: newQuestion.value.question,
+        ChoiceA: newQuestion.value.answers[0],
+        ChoiceB: newQuestion.value.answers[1],
+        ChoiceC: newQuestion.value.answers[2],
+        ChoiceD: newQuestion.value.answers[3],
+        Answer: String.fromCharCode(65 + newQuestion.value.correctAnswer)
+      })
+    })
+    
+    const result = await response.json()
+    console.log('Add Question Response:', result)
+    
+    if (!response.ok) {
+      throw new Error(result.message || 'Failed to add question')
+    }
+    
+    // Success - add to local state
+    const questionData = {
+      id: result.id,
+      questionNumber: questions.value.length + 1, // Use array length + 1 for numbering
+      question: newQuestion.value.question,
+      answers: [...newQuestion.value.answers],
+      correctAnswer: newQuestion.value.correctAnswer,
+      createdAt: new Date()
+    }
+    
+    questions.value.push(questionData)
+    closeAddDialog()
+    
+    await Swal.fire({
+      icon: 'success',
+      title: 'เพิ่มข้อสอบสำเร็จ!',
+      text: 'เพิ่มข้อสอบเรียบร้อยแล้ว',
+      confirmButtonColor: '#4CAF50',
+      confirmButtonText: 'ตกลง',
+      timer: 2000,
+      timerProgressBar: true
+    })
+    
+  } catch (error) {
+    console.error('Add question error:', error)
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: error.message || 'ไม่สามารถเพิ่มข้อสอบได้ กรุณาลองใหม่',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
   }
-  
-  questions.value.push(questionData)
-  closeAddDialog()
-  
-  console.log('Question added:', questionData)
 }
 
 const confirmDelete = (question) => {
@@ -296,27 +383,78 @@ const closeDeleteDialog = () => {
   selectedQuestion.value = null
 }
 
-const deleteQuestion = () => {
+const deleteQuestion = async () => {
   if (!selectedQuestion.value) return
   
-  const deleteIndex = questions.value.findIndex(q => q.id === selectedQuestion.value.id)
-  if (deleteIndex !== -1) {
-    const deletedQuestion = questions.value.splice(deleteIndex, 1)[0]
-    
-    // Renumber remaining questions
-    renumberQuestions()
-    
-    console.log('Question deleted:', deletedQuestion)
-  }
+  // Store the ID before closing dialog
+  const questionIdToDelete = selectedQuestion.value.id
   
+  // Close dialog immediately to prevent overlapping
   closeDeleteDialog()
+  
+  try {
+    const response = await fetch(`${API_URL}/itcase08/${questionIdToDelete}`, {
+      method: 'DELETE'
+    })
+    
+    const result = await response.json()
+    console.log('Delete Question Response:', result)
+    
+    if (!response.ok) {
+      if (result.message === 'Exam not found') {
+        await Swal.fire({
+          icon: 'error',
+          title: 'ไม่พบข้อสอบ!',
+          text: 'ไม่พบข้อสอบที่ต้องการลบในระบบ',
+          confirmButtonColor: '#F44336',
+          confirmButtonText: 'ตกลง'
+        })
+        return
+      }
+      throw new Error(result.message || 'Failed to delete question')
+    }
+    
+    // Success - remove from local state
+    const deleteIndex = questions.value.findIndex(q => q.id === questionIdToDelete)
+    if (deleteIndex !== -1) {
+      questions.value.splice(deleteIndex, 1)
+      
+      // Renumber remaining questions
+      renumberQuestions()
+    }
+    
+    await Swal.fire({
+      icon: 'success',
+      title: 'ลบข้อสอบสำเร็จ!',
+      text: 'ลบข้อสอบเรียบร้อยแล้ว',
+      confirmButtonColor: '#4CAF50',
+      confirmButtonText: 'ตกลง',
+      timer: 2000,
+      timerProgressBar: true
+    })
+    
+  } catch (error) {
+    console.error('Delete question error:', error)
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: error.message || 'ไม่สามารถลบข้อสอบได้ กรุณาลองใหม่',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
+  }
 }
 
 const renumberQuestions = () => {
   questions.value.forEach((question, index) => {
-    question.id = index + 1
+    question.questionNumber = index + 1 // Update questionNumber for display
   })
 }
+
+// Initialize questions on component mount
+onMounted(() => {
+  fetchQuestions()
+})
 </script>
 
 <style scoped>
