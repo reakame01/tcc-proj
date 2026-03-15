@@ -95,27 +95,77 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
+import Swal from 'sweetalert2'
+
+// API Configuration
+const API_URL = import.meta.env.VITE_API_BASE_URL
 
 // State management
 const currentView = ref('queue') // 'queue', 'display', 'reset'
 const currentQueueNumber = ref('A0')
 const displayQueueNumber = ref('A0')
 const isProcessing = ref(false)
+const loading = ref(false)
 
-// Mock queue data
-const queueHistory = ref([
-  { number: 'A0', timestamp: new Date(), status: 'served' },
-  { number: 'A1', timestamp: new Date(), status: 'served' },
-  { number: 'A2', timestamp: new Date(), status: 'served' },
-  { number: 'A3', timestamp: new Date(), status: 'served' },
-  { number: 'A4', timestamp: new Date(), status: 'served' },
-  { number: 'A5', timestamp: new Date(), status: 'served' },
-  { number: 'A6', timestamp: new Date(), status: 'served' },
-  { number: 'A7', timestamp: new Date(), status: 'served' },
-  { number: 'A8', timestamp: new Date(), status: 'served' },
-  { number: 'A9', timestamp: new Date(), status: 'current' }
-])
+// Queue data
+const queueHistory = ref([])
+
+// API Methods
+const fetchCurrentQueue = async () => {
+  loading.value = true
+  try {
+    const response = await fetch(`${API_URL}/itcase05`)
+    
+    if (!response.ok) {
+      throw new Error('Failed to fetch current queue')
+    }
+    
+    const result = await response.json()
+    console.log('Current Queue Response:', result)
+    
+    if (result.current_queue) {
+      currentQueueNumber.value = result.current_queue
+    }
+    
+  } catch (error) {
+    console.error('Fetch queue error:', error)
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: 'ไม่สามารถดึงข้อมูลคิวได้',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
+  } finally {
+    loading.value = false
+  }
+}
+
+const initializeQueue = async () => {
+  try {
+    const response = await fetch(`${API_URL}/itcase05/initialize`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    })
+    
+    if (!response.ok) {
+      throw new Error('Failed to initialize queue')
+    }
+    
+    const result = await response.json()
+    console.log('Initialize Queue Response:', result)
+    
+    if (result.current_queue) {
+      currentQueueNumber.value = result.current_queue
+    }
+    
+  } catch (error) {
+    console.error('Initialize queue error:', error)
+  }
+}
 
 // Methods
 const takeQueue = async () => {
@@ -123,42 +173,60 @@ const takeQueue = async () => {
   
   isProcessing.value = true
   
-  // Simulate processing time
-  await new Promise(resolve => setTimeout(resolve, 1000))
-  
-  // Get next queue number
-  const nextNumber = getNextQueueNumber()
-  currentQueueNumber.value = nextNumber
-  
-  // Show display view
-  displayQueueNumber.value = nextNumber
-  currentView.value = 'display'
-  
-  // Add to history
-  queueHistory.value.push({
-    number: nextNumber,
-    timestamp: new Date(),
-    status: 'taken'
-  })
-  
-  isProcessing.value = false
-  
-  console.log('Queue taken:', nextNumber)
-  console.log('Queue history:', queueHistory.value)
-}
-
-const getNextQueueNumber = () => {
-  const current = currentQueueNumber.value
-  const letter = current[0]
-  const number = parseInt(current.substring(1))
-  
-  if (number >= 9) {
-    // Move to next letter
-    const nextLetter = String.fromCharCode(letter.charCodeAt(0) + 1)
-    return `${nextLetter}0`
-  } else {
-    // Increment number
-    return `${letter}${number + 1}`
+  try {
+    // Call next queue API
+    const response = await fetch(`${API_URL}/itcase05/next`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    })
+    
+    if (!response.ok) {
+      throw new Error('Failed to get next queue')
+    }
+    
+    const result = await response.json()
+    console.log('Next Queue Response:', result)
+    
+    if (result.queue) {
+      // Update queue numbers
+      currentQueueNumber.value = result.queue
+      displayQueueNumber.value = result.queue
+      
+      // Show display view
+      currentView.value = 'display'
+      
+      // Add to history
+      queueHistory.value.push({
+        number: result.queue,
+        timestamp: new Date(),
+        status: 'taken'
+      })
+      
+      // Show success message
+      await Swal.fire({
+        icon: 'success',
+        title: 'รับบัตรคิวสำเร็จ!',
+        text: `หมายเลขคิวของคุณคือ ${result.queue}`,
+        confirmButtonColor: '#4CAF50',
+        confirmButtonText: 'ตกลง',
+        timer: 2000,
+        timerProgressBar: true
+      })
+    }
+    
+  } catch (error) {
+    console.error('Take queue error:', error)
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: 'ไม่สามารถรับบัตรคิวได้ กรุณาลองใหม่',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
+  } finally {
+    isProcessing.value = false
   }
 }
 
@@ -167,26 +235,70 @@ const backToQueue = () => {
 }
 
 const resetQueue = async () => {
+  if (isProcessing.value) return
+  
   isProcessing.value = true
   
-  // Simulate processing time
-  await new Promise(resolve => setTimeout(resolve, 1000))
-  
-  // Reset to A0
-  currentQueueNumber.value = 'A0'
-  currentView.value = 'reset'
-  
-  // Add reset to history
-  queueHistory.value.push({
-    number: 'RESET',
-    timestamp: new Date(),
-    status: 'reset'
-  })
-  
-  isProcessing.value = false
-  
-  console.log('Queue reset to A0')
+  try {
+    // Call reset queue API
+    const response = await fetch(`${API_URL}/itcase05/reset`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    })
+    
+    if (!response.ok) {
+      throw new Error('Failed to reset queue')
+    }
+    
+    const result = await response.json()
+    console.log('Reset Queue Response:', result)
+    
+    if (result.current_queue) {
+      // Update queue number
+      currentQueueNumber.value = result.current_queue
+      
+      // Show reset view
+      currentView.value = 'reset'
+      
+      // Add reset to history
+      queueHistory.value.push({
+        number: 'RESET',
+        timestamp: new Date(),
+        status: 'reset'
+      })
+      
+      // Show success message
+      await Swal.fire({
+        icon: 'success',
+        title: 'ล้างคิวสำเร็จ!',
+        text: 'ระบบได้ล้างคิวเรียบร้อยแล้ว',
+        confirmButtonColor: '#FF9800',
+        confirmButtonText: 'ตกลง',
+        timer: 2000,
+        timerProgressBar: true
+      })
+    }
+    
+  } catch (error) {
+    console.error('Reset queue error:', error)
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: 'ไม่สามารถล้างคิวได้ กรุณาลองใหม่',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
+  } finally {
+    isProcessing.value = false
+  }
 }
+
+// Initialize queue on component mount
+onMounted(() => {
+  fetchCurrentQueue()
+})
 </script>
 
 <style scoped>
