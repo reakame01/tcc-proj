@@ -190,11 +190,24 @@ const fetchData = async () => {
     console.log('API Response:', result)
     
     if (result.data && Array.isArray(result.data)) {
-      items.value = result.data
+      items.value = result.data.map(item => ({
+        id: item.id,
+        title: item.title,
+        status: item.status || 'pending',
+        reason: item.reason || '',
+        createdAt: item.created_at || new Date()
+      }))
     }
     
   } catch (error) {
     console.error('Fetch error:', error)
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: 'ไม่สามารถโหลดข้อมูลรายการได้',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
     items.value = []
   } finally {
     loading.value = false
@@ -304,7 +317,7 @@ const confirmApprove = async () => {
         if (index !== -1) {
           items.value[index].status = 'approved'
           if (reasonToUse) {
-            items.value[index].reason += `\n\nเหตุผลการอนุมัติ: ${reasonToUse}`
+            items.value[index].reason = `${reasonToUse}`
           }
         }
       })
@@ -375,28 +388,68 @@ const confirmReject = async () => {
   })
   
   if (result.isConfirmed) {
-    // Update status of selected items to rejected
-    selectedItems.value.forEach(item => {
-      const itemId = typeof item === 'object' ? item.id : item
-      const index = items.value.findIndex(i => i.id === itemId)
-      if (index !== -1) {
-        items.value[index].status = 'rejected'
-        items.value[index].reason += `\n\nเหตุผลการไม่อนุมัติ: ${reasonToUse}`
+    try {
+      // Prepare reject data
+      const rejectData = {
+        action: "rejected",
+        itemIds: selectedItems.value.map(item => {
+          // Handle both cases: item could be an object or just an ID
+          return typeof item === 'object' ? item.id : item
+        }),
+        reason: reasonToUse
       }
-    })
-    
-    selectedItems.value = []
-    
-    // Show success message
-    Swal.fire({
-      icon: 'error',
-      title: 'ไม่อนุมัติสำเร็จ!',
-      text: `ไม่อนุมัติ ${itemCount} รายการเรียบร้อยแล้ว`,
-      confirmButtonColor: '#F44336',
-      confirmButtonText: 'ตกลง',
-      timer: 2000,
-      timerProgressBar: true
-    })
+      
+      console.log('Reject Data:', rejectData)
+      
+      // Send API request
+      const response = await fetch(`${API_URL}/itcase03`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(rejectData)
+      })
+      
+      if (!response.ok) {
+        throw new Error('Failed to reject items')
+      }
+      
+      const result = await response.json()
+      console.log('Reject Response:', result)
+      
+      // Update status of selected items to rejected
+      selectedItems.value.forEach(item => {
+        const itemId = typeof item === 'object' ? item.id : item
+        const index = items.value.findIndex(i => i.id === itemId)
+        if (index !== -1) {
+          items.value[index].status = 'rejected'
+          items.value[index].reason = `${reasonToUse}`
+        }
+      })
+      
+      selectedItems.value = []
+      
+      // Show success message
+      Swal.fire({
+        icon: 'error',
+        title: 'ไม่อนุมัติสำเร็จ!',
+        text: `ไม่อนุมัติ ${itemCount} รายการเรียบร้อยแล้ว`,
+        confirmButtonColor: '#F44336',
+        confirmButtonText: 'ตกลง',
+        timer: 2000,
+        timerProgressBar: true
+      })
+      
+    } catch (error) {
+      console.error('Reject error:', error)
+      Swal.fire({
+        icon: 'error',
+        title: 'เกิดข้อผิดพลาด!',
+        text: error.message || 'Failed to reject items',
+        confirmButtonColor: '#F44336',
+        confirmButtonText: 'ตกลง'
+      })
+    }
   }
 }
 </script>
