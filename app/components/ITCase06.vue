@@ -115,6 +115,10 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import JsBarcode from 'jsbarcode'
+import Swal from 'sweetalert2'
+
+// API Configuration
+const API_URL = import.meta.env.VITE_API_BASE_URL
 
 // State
 const productCode = ref('')
@@ -122,6 +126,7 @@ const products = ref([])
 const deleteDialog = ref(false)
 const selectedProductCode = ref('')
 const selectedProductId = ref(null)
+const loading = ref(false)
 
 // Table headers
 const headers = [
@@ -150,29 +155,101 @@ const formatProductCode = () => {
   productCode.value = value
 }
 
-const addProduct = () => {
+const fetchProducts = async () => {
+  loading.value = true
+  try {
+    const response = await fetch(`${API_URL}/itcase06`)
+    
+    if (!response.ok) {
+      throw new Error('Failed to fetch products')
+    }
+    
+    const result = await response.json()
+    console.log('Products Response:', result)
+    
+    if (result.products && Array.isArray(result.products)) {
+      products.value = result.products.map(product => ({
+        id: product.id,
+        productCode: product.product_code,
+        createdAt: new Date(product.created_at)
+      }))
+    }
+    
+  } catch (error) {
+    console.error('Fetch products error:', error)
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: 'ไม่สามารถดึงข้อมูลสินค้าได้',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
+  } finally {
+    loading.value = false
+  }
+}
+
+const addProduct = async () => {
   if (!isValidProductCode.value) return
   
-  const newProduct = {
-    id: products.value.length + 1,
-    productCode: productCode.value,
-    createdAt: new Date()
+  try {
+    const response = await fetch(`${API_URL}/itcase06`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        product: productCode.value
+      })
+    })
+    
+    const result = await response.json()
+    console.log('Add Product Response:', result)
+    
+    if (!response.ok) {
+      if (result.message === 'Product code already exists') {
+        await Swal.fire({
+          icon: 'warning',
+          title: 'รหัสสินค้าซ้ำ!',
+          text: 'รหัสสินค้านี้มีอยู่แล้วในระบบ',
+          confirmButtonColor: '#FF9800',
+          confirmButtonText: 'ตกลง'
+        })
+        return
+      }
+      throw new Error(result.message || 'Failed to add product')
+    }
+    
+    // Success - add to local state
+    const newProduct = {
+      id: result.id,
+      productCode: productCode.value,
+      createdAt: new Date()
+    }
+    
+    products.value.push(newProduct)
+    productCode.value = ''
+    
+    await Swal.fire({
+      icon: 'success',
+      title: 'เพิ่มสินค้าสำเร็จ!',
+      text: 'เพิ่มรหัสสินค้าเรียบร้อยแล้ว',
+      confirmButtonColor: '#4CAF50',
+      confirmButtonText: 'ตกลง',
+      timer: 2000,
+      timerProgressBar: true
+    })
+    
+  } catch (error) {
+    console.error('Add product error:', error)
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: error.message || 'ไม่สามารถเพิ่มสินค้าได้ กรุณาลองใหม่',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
   }
-  
-  products.value.push(newProduct)
-  productCode.value = ''
-  
-  console.log('Product added:', newProduct)
-}
-
-const showQRCode = (item) => {
-  selectedProductCode.value = item.productCode
-  qrDialog.value = true
-}
-
-const closeQRDialog = () => {
-  qrDialog.value = false
-  selectedProductCode.value = ''
 }
 
 const confirmDelete = (item) => {
@@ -187,14 +264,61 @@ const closeDeleteDialog = () => {
   selectedProductId.value = null
 }
 
-const deleteProduct = () => {
-  const index = products.value.findIndex(p => p.id === selectedProductId.value)
-  if (index !== -1) {
-    const deletedProduct = products.value.splice(index, 1)[0]
-    console.log('Product deleted:', deletedProduct)
-  }
+const deleteProduct = async () => {
+  // Store the ID before closing dialog
+  const productIdToDelete = selectedProductId.value
   
+  // Close dialog immediately to prevent overlapping
   closeDeleteDialog()
+  
+  try {
+    const response = await fetch(`${API_URL}/itcase06/${productIdToDelete}`, {
+      method: 'DELETE'
+    })
+    
+    const result = await response.json()
+    console.log('Delete Product Response:', result)
+    
+    if (!response.ok) {
+      if (result.message === 'Product not found') {
+        await Swal.fire({
+          icon: 'error',
+          title: 'ไม่พบสินค้า!',
+          text: 'ไม่พบสินค้าที่ต้องการลบในระบบ',
+          confirmButtonColor: '#F44336',
+          confirmButtonText: 'ตกลง'
+        })
+        return
+      }
+      throw new Error(result.message || 'Failed to delete product')
+    }
+    
+    // Success - remove from local state
+    const index = products.value.findIndex(p => p.id === productIdToDelete)
+    if (index !== -1) {
+      products.value.splice(index, 1)
+    }
+    
+    await Swal.fire({
+      icon: 'success',
+      title: 'ลบสินค้าสำเร็จ!',
+      text: 'ลบรหัสสินค้าเรียบร้อยแล้ว',
+      confirmButtonColor: '#4CAF50',
+      confirmButtonText: 'ตกลง',
+      timer: 2000,
+      timerProgressBar: true
+    })
+    
+  } catch (error) {
+    console.error('Delete product error:', error)
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: error.message || 'ไม่สามารถลบสินค้าได้ กรุณาลองใหม่',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
+  }
 }
 
 const getQRBlockClass = (index) => {
@@ -239,13 +363,9 @@ const getBarcodeLineClass = (index) => {
 }
 
 onMounted(() => {
-  // Generate barcode for each product
-  products.value.forEach((product) => {
-    const barcode = generateBarcode(product.productCode)
-    // Do something with the generated barcode
-    console.log('Generated barcode for product:', product.productCode, barcode)
-  })
+  fetchProducts()
 })
+
 </script>
 
 <style scoped>
