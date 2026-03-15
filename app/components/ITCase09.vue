@@ -6,96 +6,215 @@
     </v-card-title>
     <!-- White Card Container -->
     <div class="post-container">
-      <!-- Post Section -->
-      <div class="post-card">
-        <!-- User Info -->
-        <div class="post-header">
-          <div class="user-avatar">C</div>
-          <div class="user-info">
-            <div class="username">Change can</div>
-            <div class="post-time">16 October 2021 16:00</div>
+      <!-- Loading State -->
+      <div v-if="loading" class="loading-container">
+        <v-progress-circular indeterminate color="primary"></v-progress-circular>
+        <p class="mt-4">กำลังโหลดข้อมูล...</p>
+      </div>
+      
+      <!-- Posts List -->
+      <div v-else-if="posts.length > 0">
+        <div 
+          v-for="post in posts" 
+          :key="post.id"
+          class="post-card"
+        >
+          <!-- User Info -->
+          <div class="post-header">
+            <div class="user-avatar">{{ post.username.charAt(0).toUpperCase() }}</div>
+            <div class="user-info">
+              <div class="username">{{ post.username }}</div>
+              <div class="post-time">{{ formatDate(post.createdAt) }}</div>
+            </div>
           </div>
-        </div>
 
-        <!-- Post Image -->
-        <div class="post-image">
-          <img 
-            src="https://img.equipmentworld.com/files/base/randallreilly/all/image/2013/04/eqw.puppies.png?auto=format%2Ccompress&dpr=2&fit=max&q=70&w=700" 
-            alt="Post image"
-            class="post-img"
-          />
-        </div>
-
-        <!-- Comment Section -->
-        <div class="comment-section">
-          <!-- Comment Input -->
-          <div class="comment-input-container">
-            <div class="comment-avatar">B</div>
-            <input
-              v-model="newComment"
-              @keyup.enter="addComment"
-              placeholder="Comment"
-              class="comment-input"
+          <!-- Post Image -->
+          <div class="post-image">
+            <img 
+              :src="post.imageUrl" 
+              :alt="`Post by ${post.username}`"
+              class="post-img"
             />
-            <button
-              @click="addComment"
-              class="send-button"
-              :disabled="!newComment.trim()"
-            >
-              <v-icon size="20">mdi-send</v-icon>
-            </button>
           </div>
 
-          <!-- Comments List -->
-          <div class="comments-list">
-            <!-- Existing Comment -->
-            <div class="comment-card">
+          <!-- Comment Section -->
+          <div class="comment-section">
+            <!-- Comment Input -->
+            <div class="comment-input-container">
               <div class="comment-avatar">B</div>
-              <div class="comment-content">
-                <div class="comment-username">Blend 285</div>
-                <div class="comment-text">have a good day</div>
-              </div>
+              <input
+                v-model="newComment"
+                @keyup.enter="addComment(post.id)"
+                placeholder="Comment"
+                class="comment-input"
+              />
+              <button
+                @click="addComment(post.id)"
+                class="send-button"
+                :disabled="!newComment.trim()"
+              >
+                <v-icon size="20">mdi-send</v-icon>
+              </button>
             </div>
 
-            <!-- New Comments -->
-            <div 
-              v-for="comment in comments" 
-              :key="comment.id"
-              class="comment-card"
-            >
-              <div class="comment-avatar">B</div>
-              <div class="comment-content">
-                <div class="comment-username">Blend 285</div>
-                <div class="comment-text">{{ comment.text }}</div>
+            <!-- Comments List -->
+            <div class="comments-list">
+              <!-- Existing Comments -->
+              <div 
+                v-for="comment in comments[post.id] || []" 
+                :key="comment.id"
+                class="comment-card"
+              >
+                <div class="comment-avatar">{{ comment.username.charAt(0).toUpperCase() }}</div>
+                <div class="comment-content">
+                  <div class="comment-username">{{ comment.username }}</div>
+                  <div class="comment-text">{{ formatDate(new Date(comment.created_at))}}</div>
+                  <div class="comment-time">{{ comment.message  }}</div>
+                </div>
               </div>
             </div>
           </div>
         </div>
+      </div>
+      
+      <!-- Empty State -->
+      <div v-else class="empty-state">
+        <v-icon size="64" color="grey-lighten-1" class="mb-4">
+          mdi-image-multiple
+        </v-icon>
+        <h3 class="text-h6 mb-2">ยังไม่มีโพสต์</h3>
+        <p class="text-grey-darken-1">ไม่มีโพสต์ให้แสดงในขณะนี้</p>
       </div>
     </div>
   </v-card>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
+import Swal from 'sweetalert2'
+
+// API Configuration
+const API_URL = import.meta.env.VITE_API_BASE_URL
 
 // State
+const posts = ref([])
+const loading = ref(false)
 const newComment = ref('')
-const comments = ref([])
+const comments = ref({}) // Store comments per post
 let commentId = 1
 
-// Methods
-const addComment = () => {
-  if (newComment.value.trim()) {
-    comments.value.push({
-      id: commentId++,
-      text: newComment.value.trim(),
-      timestamp: new Date()
+// API Methods
+const fetchPosts = async () => {
+  loading.value = true
+  try {
+    const response = await fetch(`${API_URL}/itcase09`)
+    
+    if (!response.ok) {
+      throw new Error('Failed to fetch posts')
+    }
+    
+    const result = await response.json()
+    console.log('Posts Response:', result)
+    
+    if (result.data && Array.isArray(result.data)) {
+      posts.value = result.data.map(post => ({
+        id: post.id,
+        username: post.username,
+        imageUrl: post.image_url,
+        createdAt: new Date(post.created_at),
+        comments: post.comments || []
+      }))
+      
+      // Initialize comments state for each post
+      posts.value.forEach(post => {
+        comments.value[post.id] = post.comments
+      })
+    }
+    
+  } catch (error) {
+    console.error('Fetch posts error:', error)
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: 'ไม่สามารถโหลดข้อมูลโพสต์ได้',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
     })
-    newComment.value = ''
-    console.log('New comment added:', comments.value[comments.value.length - 1])
+  } finally {
+    loading.value = false
   }
 }
+
+// Methods
+const addComment = async (postId) => {
+  const commentText = newComment.value.trim()
+  if (!commentText) return
+  
+  try {
+    const response = await fetch(`${API_URL}/itcase09/${postId}/comment`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        Username: 'Blend 285',
+        Message: commentText
+      })
+    })
+    
+    const result = await response.json()
+    console.log('Add Comment Response:', result)
+    
+    if (!response.ok) {
+      throw new Error(result.message || 'Failed to add comment')
+    }
+    
+    // Success - add comment to local state
+    const newCommentObj = {
+      id: result.id,
+      username: 'Blend 285',
+      message: commentText,
+      created_at: new Date().toISOString()
+    }
+    
+    if (!comments.value[postId]) {
+      comments.value[postId] = []
+    }
+    
+    comments.value[postId].push(newCommentObj)
+    newComment.value = ''
+    
+  } catch (error) {
+    console.error('Add comment error:', error)
+    await Swal.fire({
+      icon: 'error',
+      title: 'เกิดข้อผิดพลาด!',
+      text: error.message || 'ไม่สามารถเพิ่มคอมเมนต์ได้ กรุณาลองใหม่',
+      confirmButtonColor: '#F44336',
+      confirmButtonText: 'ตกลง'
+    })
+  }
+}
+
+// Utility Functions
+const formatDate = (date) => {
+  if (!date) return ''
+  
+  const options = { 
+    day: 'numeric', 
+    month: 'short', 
+    year: 'numeric', 
+    hour: '2-digit', 
+    minute: '2-digit' 
+  }
+  
+  return new Intl.DateTimeFormat('th-TH', options).format(date)
+}
+
+// Initialize posts on component mount
+onMounted(() => {
+  fetchPosts()
+})
 </script>
 
 <style scoped>
@@ -285,6 +404,26 @@ const addComment = () => {
 
 .send-button:active:not(:disabled) {
   transform: scale(0.95);
+}
+
+/* Loading State */
+.loading-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  text-align: center;
+}
+
+/* Empty State */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  text-align: center;
 }
 
 /* Responsive */
