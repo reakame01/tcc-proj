@@ -271,7 +271,7 @@ const confirmApprove = async () => {
     try {
       // Prepare approve data
       const approveData = {
-        action: "approve",
+        action: "approved",
         itemIds: selectedItems.value.map(item => {
           // Handle both cases: item could be an object or just an ID
           return typeof item === 'object' ? item.id : item
@@ -361,7 +361,7 @@ const confirmReject = async () => {
   
   // Close dialog first
   closeRejectDialog()
-  
+  //add Bug Fixing
   // Show confirmation dialog
   const result = await Swal.fire({
     title: 'ยืนยันการไม่อนุมัติ',
